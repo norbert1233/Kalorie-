@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<title>Kalorie</title>
+<meta name="claude:search" content="Prosty licznik kalorii i makroskładników po polsku, podobny do Fitatu, bez reklam. Dodawanie posiłków, własna baza produktów i skanowanie kodów kreskowych kamerą. Wygląd czarno-biały, dane zapisane w telefonie.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kalorie">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{--bg:#fff;--fg:#000;--mu:#6b6b6b;--ln:#d4d4d4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--fg:#fff;--mu:#9a9a9a;--ln:#333;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#000;--fg:#fff;--mu:#9a9a9a;--ln:#333;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 -apple-system,"SF Pro Text",Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;padding:0 16px 40px}
+button,input{font:inherit;color:inherit}
+button{background:none;border:1px solid var(--fg);border-radius:8px;padding:10px 14px;cursor:pointer}
+button.solid{background:var(--fg);color:var(--bg)}
+button.ghost{border-color:transparent;padding:6px 10px}
+input{width:100%;background:var(--bg);border:1px solid var(--ln);border-radius:8px;padding:11px 12px;margin:4px 0 10px}
+input:focus,button:focus-visible{outline:2px solid var(--fg);outline-offset:1px}
+label{font-size:13px;color:var(--mu)}
+.top{display:flex;align-items:center;justify-content:space-between;padding:12px 0}
+.top b{font-size:18px}
+.sum{border-top:2px solid var(--fg);border-bottom:1px solid var(--ln);padding:14px 0;margin-bottom:8px}
+.big{font-size:40px;font-weight:700;letter-spacing:-1px}
+.big small{font-size:16px;font-weight:400;color:var(--mu);letter-spacing:0}
+.bar{height:6px;background:var(--ln);margin:8px 0 12px}
+.bar i{display:block;height:100%;background:var(--fg)}
+.mac{display:flex;gap:8px}.mac div{flex:1}.mac b{display:block;font-size:18px}.mac span{font-size:13px;color:var(--mu)}
+.meal{margin-top:18px}
+.mh{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--fg);padding-bottom:6px}
+.mh b{font-size:17px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln);align-items:center}
+.row small{color:var(--mu);display:block}
+.add{margin-top:8px;width:100%;border-style:dashed}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:5;overflow:auto;padding:calc(env(safe-area-inset-top,0px) + 12px) 16px calc(env(safe-area-inset-bottom,0px) + 24px);max-width:520px;margin:0 auto}
+video{width:100%;aspect-ratio:3/4;object-fit:cover;background:#000;border-radius:8px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.err{border:1px solid var(--fg);padding:10px;border-radius:8px;margin:8px 0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js"></script>
+<script>
+var MEALS=['Śniadanie','Obiad','Kolacja','Przekąski'];
+var db={goal:2000,products:{},log:{}};
+try{var s=localStorage.getItem('kalorie');if(s)db=Object.assign(db,JSON.parse(s))}catch(e){}
+var SEED='Chleb pszenny biały,265,8,50,3|Chleb żytni razowy,215,6,43,1.5|Chleb graham,245,8,46,2.5|Chleb pszenno-żytni,245,7.5,48,1.5|Bułka kajzerka,275,9,54,2|Bułka grahamka,255,9,48,3|Bagietka,270,9,54,1.5|Tost pszenny,260,8,48,3.5|Tost pełnoziarnisty,250,10,44,3.5|Wafle ryżowe,385,8,80,3|Pieczywo chrupkie żytnie,340,10,65,2|Tortilla pszenna,310,8,50,8|Bułka do hamburgera,275,9,50,4|Rogal maślany,350,8,48,14|Drożdżówka z serem,330,8,45,13|Pączek,380,6,48,18|Mleko 2%,50,3.4,4.8,2|Mleko 3.2%,60,3.3,4.8,3.2|Mleko 0.5%,38,3.5,4.9,0.5|Mleko bez laktozy 2%,50,3.4,4.8,2|Jogurt naturalny,55,4.3,6,2|Jogurt grecki naturalny,115,5,4,9|Jogurt owocowy,95,3.5,15,2.5|Skyr naturalny,63,11,4,0.2|Kefir,51,3.4,4.7,2|Maślanka,40,3.3,4.7,0.5|Śmietana 18%,185,2.5,3.5,18|Śmietana 12%,135,2.7,4,12|Śmietanka 30%,290,2.2,3.5,30|Masło,745,0.7,0.7,82|Margaryna,720,0.2,0.4,80|Ser gouda,355,25,0.1,28|Ser edamski,330,26,0.5,25|Ser mozzarella,250,18,1,19|Mozzarella light,165,22,1,8|Ser feta,265,14,4,21|Ser pleśniowy,350,21,0.5,29|Ser camembert,300,20,0.5,24|Parmezan,400,36,0,28|Ser ricotta,150,11,3,10|Mascarpone,430,4.5,4,44|Ser halloumi,320,22,2,25|Ser topiony,275,13,6,22|Twaróg półtłusty,135,18,3.5,5|Twaróg chudy,100,20,3.5,0.5|Twaróg tłusty,170,17,3.5,10|Serek wiejski,98,11,3.3,4|Serek homogenizowany waniliowy,130,6,16,4.5|Serek śmietankowy,250,5.5,3.5,23|Jajko całe,143,12.6,0.7,9.5|Białko jaja,52,11,0.7,0.2|Mleko skondensowane słodzone,330,8,55,9|Pierś z kurczaka surowa,110,23,0,2|Pierś z kurczaka gotowana,165,31,0,3.6|Udko z kurczaka ze skórą,210,17,0,15|Udko z kurczaka bez skóry,120,20,0,4|Skrzydełka z kurczaka,215,18,0,16|Pierś z indyka,105,23,0,1|Schab surowy,150,21,0,7|Karkówka wieprzowa,240,17,0,19|Mięso mielone wieprzowe,260,17,0,21|Mięso mielone wołowe,240,18,0,18|Mięso mielone drobiowe,150,19,0,8|Polędwica wołowa,150,21,0,7|Boczek surowy,450,12,0,44|Szynka drobiowa,100,17,1,3|Szynka wieprzowa,120,19,1,4.5|Polędwica sopocka,110,19,1,3.5|Kiełbasa śląska,300,14,1,27|Kabanosy,450,25,1,38|Parówki drobiowe,210,11,3,17|Parówki wieprzowe,280,12,3,25|Pasztet,230,12,6,17|Salami,430,23,1,37|Kurczak z rożna,215,24,0,13|Wątróbka drobiowa,120,19,1,4.5|Łosoś surowy,205,20,0,14|Łosoś wędzony,180,22,0,10|Dorsz,82,18,0,0.7|Mintaj filet,70,16,0,0.7|Pstrąg,140,20,0,6|Makrela wędzona,305,20,0,25|Śledź w oleju,290,14,2,25|Śledź w occie,180,12,6,12|Tuńczyk w sosie własnym,105,24,0,1|Tuńczyk w oleju,190,25,0,10|Paluszki rybne,210,12,20,9|Krewetki,90,19,0,1|Sardynki w oleju,210,23,0,13|Ryż biały suchy,350,7,78,0.6|Ryż biały gotowany,130,2.7,28,0.3|Ryż brązowy suchy,360,7.5,76,2.7|Makaron pszenny suchy,360,12,72,1.5|Makaron gotowany,150,5.5,30,1|Makaron pełnoziarnisty suchy,350,13,64,2.5|Kasza gryczana sucha,345,12,68,3|Kasza gryczana gotowana,110,4,21,1|Kasza jaglana sucha,350,11,70,4|Kasza jęczmienna sucha,345,10,70,1.5|Kasza manna sucha,345,10,72,1|Kuskus suchy,360,12,73,1.5|Płatki owsiane,370,13,60,7|Musli,380,9,65,8|Płatki kukurydziane,375,7,83,1|Granola,440,9,64,16|Quinoa sucha,365,14,64,6|Mąka pszenna,350,10,73,1|Ziemniaki surowe,77,2,17,0.1|Ziemniaki gotowane,80,2,17,0.1|Frytki z piekarnika,150,2.5,23,5|Bataty,86,1.6,20,0.1|Pierogi ruskie,175,6,27,4.5|Pierogi z mięsem,190,9,25,6|Naleśnik,190,6,27,6|Pizza mrożona,250,10,30,9|Kopytka,150,3.5,31,1|Pomidor,18,0.9,3.5,0.2|Ogórek świeży,12,0.6,2.2,0.1|Papryka czerwona,31,1,6,0.3|Marchew,41,0.9,9,0.2|Cebula,40,1.1,9,0.1|Czosnek,150,6.4,33,0.5|Sałata lodowa,14,0.9,2.2,0.1|Rukola,25,2.6,3.7,0.7|Szpinak,23,2.9,3.6,0.4|Brokuł,34,2.8,7,0.4|Kalafior,25,1.9,5,0.3|Kapusta biała,25,1.3,6,0.1|Kapusta kiszona,18,1,3.5,0.2|Ogórek kiszony,11,0.5,1.5,0.1|Cukinia,17,1.2,3,0.3|Bakłażan,25,1,6,0.2|Burak,43,1.6,10,0.2|Seler korzeń,42,1.5,9,0.3|Pietruszka korzeń,55,1.5,12,0.5|Por,31,1.5,7,0.3|Szparagi,20,2.2,3.9,0.1|Fasolka szparagowa,31,1.8,7,0.2|Groszek zielony,80,5,14,0.4|Kukurydza konserwowa,80,2.5,15,1.2|Dynia,26,1,6.5,0.1|Pieczarki,22,3,3,0.3|Rzodkiewka,16,0.7,3.4,0.1|Awokado,160,2,9,15|Oliwki zielone,145,1,4,15|Fasola czerwona konserwowa,100,7,15,0.5|Ciecierzyca konserwowa,120,7,17,2.5|Soczewica czerwona sucha,340,25,60,1|Hummus,230,7,14,17|Mieszanka warzyw mrożona,60,3,10,0.5|Szczypiorek,30,3,4,0.7|Koperek,43,3.5,7,1.1|Jabłko,52,0.3,14,0.2|Banan,89,1.1,23,0.3|Pomarańcza,47,0.9,12,0.1|Mandarynka,53,0.8,13,0.3|Gruszka,57,0.4,15,0.1|Winogrona,69,0.7,18,0.2|Truskawki,32,0.7,7.7,0.3|Maliny,52,1.2,12,0.7|Borówki,57,0.7,14,0.3|Kiwi,61,1.1,15,0.5|Arbuz,30,0.6,7.6,0.2|Melon,34,0.8,8,0.2|Ananas,50,0.5,13,0.1|Brzoskwinia,39,0.9,10,0.3|Śliwki,46,0.7,11,0.3|Wiśnie,50,1,12,0.3|Cytryna,29,1.1,9,0.3|Grejpfrut,42,0.8,11,0.1|Mango,60,0.8,15,0.4|Daktyle suszone,280,2.5,75,0.4|Rodzynki,300,3,79,0.5|Morele suszone,240,3.4,63,0.5|Żurawina suszona,330,0.1,82,1.4|Orzechy włoskie,655,15,14,65|Migdały,575,21,22,50|Orzechy laskowe,630,15,17,61|Orzechy nerkowca,555,18,30,44|Orzeszki ziemne,590,26,16,49|Masło orzechowe,600,25,12,50|Pistacje,560,20,28,45|Pestki dyni,560,30,11,49|Pestki słonecznika,585,21,20,51|Nasiona chia,485,17,42,31|Siemię lniane,530,18,29,42|Sezam,575,18,23,50|Tahini,595,17,21,54|Oliwa z oliwek,884,0,0,100|Olej rzepakowy,884,0,0,100|Olej kokosowy,862,0,0,100|Majonez,680,1,2,75|Ketchup,100,1.2,23,0.1|Musztarda,80,5,6,4|Sos sojowy,55,6,5,0|Miód,330,0.4,82,0|Dżem,250,0.4,60,0.1|Krem czekoladowy orzechowy,540,6,58,31|Cukier,400,0,100,0|Passata pomidorowa,25,1.3,4.5,0.2|Koncentrat pomidorowy,80,4.5,15,0.5|Pesto bazyliowe,460,5,5,46|Mleko kokosowe,180,1.8,3,18|Sos słodko-kwaśny,120,0.3,28,0.1|Czekolada mleczna,535,7,58,30|Czekolada gorzka 70%,580,9,33,42|Baton czekoladowy z karmelem,490,9,60,24|Baton czekoladowy z nugatem,450,4,70,17|Wafelek w czekoladzie,520,5.5,58,30|Ciastka maślane,460,7,70,17|Herbatniki,430,8,75,10|Biszkopty,380,9,75,4|Chipsy ziemniaczane,540,6,52,34|Paluszki słone,380,10,75,3.5|Popcorn,400,10,60,13|Żelki,340,6,77,0.1|Lody śmietankowe,210,3.5,24,11|Sernik,320,7,28,20|Chałwa,520,12,50,32|Krówki,420,3,75,12|Baton proteinowy,350,30,33,12|Baton zbożowy,400,6,70,11|Cola,42,0,10.6,0|Cola zero,0,0,0,0|Sok pomarańczowy,45,0.7,10,0.2|Sok jabłkowy,46,0.1,11,0.1|Napój owsiany,45,1,7.5,1.5|Napój sojowy,40,3.3,2.5,1.8|Napój migdałowy,25,0.5,3,1.1|Piwo jasne,43,0.4,3.5,0|Wino czerwone,85,0.1,2.6,0|Wódka,231,0,0,0|Kawa czarna,2,0.1,0,0|Kawa z mlekiem,25,1.3,2.3,1.1|Herbata bez cukru,1,0,0.2,0|Napój energetyczny,45,0,11,0|Napój izotoniczny,25,0,6,0|Woda,0,0,0,0|Kakao w proszku,320,20,11,14|Zupa pomidorowa,45,1.2,7,1.3|Rosół,20,1.5,1,1|Żurek,55,2.5,6,2.5|Bigos,100,5,5,7|Kotlet schabowy panierowany,290,17,12,19|Kotlet mielony,250,14,10,16|Gołąbki,110,6,10,5|Sałatka jarzynowa,150,3.5,10,10|Tofu naturalne,120,13,2,7|Tempeh,190,19,9,11|Odżywka białkowa WPC,400,78,7,6';
+SEED.split('|').forEach(function(s,i){var a=s.split(','),id='x'+i;if(!db.products[id])db.products[id]={id:id,n:a[0],k:+a[1],p:+a[2],c:+a[3],f:+a[4]}});
+function save(){try{localStorage.setItem('kalorie',JSON.stringify(db))}catch(e){}}
+function iso(d){return d.toLocaleDateString('sv')}
+var online=null,day=iso(new Date()),meal=0,view=null,sel=null,q='',bc='',msg='',reader=null;
+function $(id){return document.getElementById(id)}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function r(n){return Math.round(n)}
+function r1(n){return Math.round(n*10)/10}
+function num(id){return parseFloat(String($(id).value).replace(',','.'))||0}
+function shift(n){var d=new Date(day+'T12:00:00');d.setDate(d.getDate()+n);day=iso(d);draw()}
+function dayName(){var t=iso(new Date());if(day==t)return 'Dziś';var d=new Date(day+'T12:00:00');return d.toLocaleDateString('pl-PL',{weekday:'short',day:'numeric',month:'long'})}
+function draw(){
+  var L=db.log[day]||[],t={k:0,p:0,c:0,f:0};
+  L.forEach(function(e){t.k+=e.k;t.p+=e.p;t.c+=e.c;t.f+=e.f});
+  var pct=Math.min(100,t.k/db.goal*100),left=db.goal-t.k;
+  var h='<div class="top"><button class="ghost" onclick="shift(-1)" aria-label="Poprzedni dzień">‹</button><b>'+esc(dayName())+'</b><button class="ghost" onclick="shift(1)" aria-label="Następny dzień">›</button></div>';
+  h+='<div class="sum"><div class="big">'+r(t.k)+' <small>/ '+db.goal+' kcal</small></div><div class="bar"><i style="width:'+pct+'%"></i></div>';
+  h+='<div class="mac"><div><b>'+r(t.p)+' g</b><span>Białko</span></div><div><b>'+r(t.c)+' g</b><span>Węglowodany</span></div><div><b>'+r(t.f)+' g</b><span>Tłuszcze</span></div><div><b>'+(left<0?'+':'')+r(Math.abs(left))+'</b><span>'+(left<0?'Ponad celem':'Zostało')+'</span></div></div>';
+  h+='<button class="ghost" style="padding:8px 0;margin-top:6px;color:var(--mu)" onclick="setGoal()">Zmień cel kalorii</button></div>';
+  MEALS.forEach(function(m,i){
+    var items=L.map(function(e,j){return{e:e,j:j}}).filter(function(x){return x.e.m==i});
+    var k=items.reduce(function(a,x){return a+x.e.k},0);
+    h+='<div class="meal"><div class="mh"><b>'+m+'</b><span>'+r(k)+' kcal</span></div>';
+    items.forEach(function(x){h+='<div class="row"><div>'+esc(x.e.n)+'<small>'+x.e.g+' g · B '+r(x.e.p)+' · W '+r(x.e.c)+' · T '+r(x.e.f)+'</small></div><div style="white-space:nowrap">'+r(x.e.k)+' <button class="ghost" onclick="del('+x.j+')" aria-label="Usuń">✕</button></div></div>'});
+    h+='<button class="add" onclick="openAdd('+i+')">Dodaj do: '+m.toLowerCase()+'</button></div>';
+  });
+  if(view)h+='<div class="sheet">'+sheet()+'</div>';
+  $('app').innerHTML=h;
+  if(view=='scan')runScan();
+  if(view=='pick'&&$('q')){var el=$('q');el.focus();el.setSelectionRange(q.length,q.length)}
+}
+function setGoal(){view='goal';msg='';draw()}
+function saveGoal(){var v=Math.round(num('gl'));if(v<500||v>10000){msg='Podaj cel między 500 a 10000 kcal.';draw();return}db.goal=v;save();close()}
+function del(j){db.log[day].splice(j,1);save();draw()}
+function openAdd(i){meal=i;view='pick';q='';msg='';online=null;draw()}
+function close(){stopScan();view=null;sel=null;msg='';draw()}
+function sheet(){
+  var h='<div class="top"><button class="ghost" onclick="'+(view=='pick'?'close()':'back()')+'">‹ Wstecz</button><b>'+MEALS[meal]+'</b><span></span></div>';
+  if(msg)h+='<div class="err">'+esc(msg)+'</div>';
+  if(view=='goal'){
+    h=h.replace(MEALS[meal],'Cel dzienny').replace('back()','close()');
+    h+='<label for="gl">Dzienny cel (kcal)</label><input id="gl" type="number" inputmode="numeric" value="'+db.goal+'"><button class="solid" style="width:100%" onclick="saveGoal()">Zapisz cel</button>';
+  }else if(view=='pick'){
+    h+='<div class="g2"><button class="solid" onclick="startScan()">Skanuj kod</button><button onclick="newProd(\'\')">Nowy produkt</button></div>';
+    h+='<input id="q" type="search" placeholder="Szukaj w swoich produktach" value="'+esc(q)+'" oninput="q=this.value;list()"><button style="width:100%;margin-bottom:8px" onclick="onlineSearch()">Szukaj w internecie</button><div id="list">'+listHtml()+onlineHtml()+'</div>';
+  }else if(view=='load'){h+='<p>Szukam produktu w internecie…</p>';}else if(view=='scan'){
+    h+='<video id="vid" playsinline muted></video><p style="color:var(--mu)">Skieruj aparat na kod kreskowy.</p>';
+  }else if(view=='grams'){
+    h+='<h2 style="margin:8px 0 2px">'+esc(sel.n)+'</h2><p style="color:var(--mu);margin:0 0 12px">na 100 g: '+sel.k+' kcal · B '+sel.p+' · W '+sel.c+' · T '+sel.f+'</p>'+(sel.id.charAt(0)=='x'?'<p style="font-size:13px;color:var(--mu);margin:0 0 12px">Wartości przybliżone. Marki i warianty mogą się różnić, sprawdź etykietę.</p>':'');
+    h+='<label for="g">Ilość (g lub ml)</label><input id="g" type="number" inputmode="decimal" value="100" oninput="prev()"><p id="pv" style="font-size:20px;font-weight:700">'+sel.k+' kcal</p><button class="solid" style="width:100%" onclick="addEntry()">Dodaj</button>';
+  }else if(view=='new'){
+    h+='<label for="n">Nazwa</label><input id="n" placeholder="np. Jogurt naturalny"><label>Wartości na 100 g</label>';
+    h+='<div class="g2"><div><label for="k">kcal</label><input id="k" type="number" inputmode="decimal"></div><div><label for="p">Białko (g)</label><input id="p" type="number" inputmode="decimal"></div><div><label for="c">Węglowodany (g)</label><input id="c" type="number" inputmode="decimal"></div><div><label for="f">Tłuszcze (g)</label><input id="f" type="number" inputmode="decimal"></div></div>';
+    h+='<label for="b">Kod kreskowy (opcjonalnie)</label><input id="b" inputmode="numeric" value="'+esc(bc)+'"><button class="solid" style="width:100%" onclick="saveProd()">Zapisz produkt</button>';
+  }
+  return h;
+}
+function back(){stopScan();view='pick';msg='';draw()}
+function listHtml(){
+  var a=Object.keys(db.products).map(function(k){return db.products[k]}).filter(function(p){return p.n.toLowerCase().indexOf(q.toLowerCase())>-1}).sort(function(a,b){return a.n.localeCompare(b.n,'pl')}).slice(0,80);
+  if(!a.length)return '<p style="color:var(--mu)">'+(Object.keys(db.products).length?'Brak wyników.':'Nie masz jeszcze produktów. Zeskanuj kod albo dodaj nowy produkt.')+'</p>';
+  return a.map(function(p){return '<div class="row" onclick="pick(\''+p.id+'\')" style="cursor:pointer"><div>'+esc(p.n)+'<small>'+p.k+' kcal / 100 g</small></div><span>›</span></div>'}).join('');
+}
+function list(){$('list').innerHTML=listHtml()+onlineHtml()}
+function offProd(p){var n=p.nutriments||{},name=(p.product_name_pl||p.product_name||'').trim();if(!name)return null;var k=n['energy-kcal_100g'];if(k==null&&n['energy_100g']!=null)k=n['energy_100g']/4.184;if(k==null)return null;return{id:String(p.code),n:name+(p.brands?' ('+p.brands.split(',')[0].trim()+')':''),k:r1(k),p:r1(+n.proteins_100g||0),c:r1(+n.carbohydrates_100g||0),f:r1(+n.fat_100g||0)}}
+function onlineSearch(){if(q.trim().length<2){msg='Wpisz co najmniej 2 litery.';draw();return}msg='';online='load';list();
+fetch('https://world.openfoodfacts.org/cgi/search.pl?search_terms='+encodeURIComponent(q.trim())+'&search_simple=1&action=process&json=1&page_size=30&fields=code,product_name,product_name_pl,brands,nutriments&tagtype_0=countries&tag_contains_0=contains&tag_0=poland').then(function(r){return r.json()}).then(function(d){online=(d.products||[]).map(offProd).filter(Boolean);list()}).catch(function(){online='err';list()})}
+function onlineHtml(){if(online==='load')return '<p style="color:var(--mu)">Szukam w internecie…</p>';if(online==='err')return '<div class="err">Brak połączenia z bazą. Sprawdź internet.</div>';if(!online)return '';if(!online.length)return '<p style="color:var(--mu)">Nie znaleziono w internecie. Dodaj produkt ręcznie.</p>';return '<p style="color:var(--mu);margin-top:16px">Z internetu</p>'+online.map(function(p,i){return '<div class="row" onclick="pickOnline('+i+')" style="cursor:pointer"><div>'+esc(p.n)+'<small>'+p.k+' kcal / 100 g · B '+p.p+' · W '+p.c+' · T '+p.f+'</small></div><span>›</span></div>'}).join('')}
+function pickOnline(i){var p=online[i];db.products[p.id]=p;save();sel=p;view='grams';msg='';draw()}
+function lookup(c){view='load';draw();fetch('https://world.openfoodfacts.org/api/v2/product/'+encodeURIComponent(c)+'.json?fields=code,product_name,product_name_pl,brands,nutriments').then(function(r){return r.json()}).then(function(d){var p=d.status==1&&d.product?offProd(Object.assign({code:c},d.product)):null;if(p){db.products[p.id]=p;save();sel=p;view='grams';msg=''}else{bc=c;view='new';msg='Nie znalazłem kodu '+c+' w internecie. Wpisz dane z etykiety, następnym razem rozpoznam go od razu.'}draw()}).catch(function(){bc=c;view='new';msg='Brak połączenia z bazą. Wpisz dane z etykiety.';draw()})}
+function pick(id){sel=db.products[id];view='grams';msg='';draw()}
+function prev(){$('pv').textContent=r(num('g')*sel.k/100)+' kcal'}
+function addEntry(){
+  var g=num('g');if(g<=0){msg='Podaj ilość większą niż 0.';draw();return}
+  var x=g/100;(db.log[day]=db.log[day]||[]).push({m:meal,n:sel.n,g:g,k:sel.k*x,p:sel.p*x,c:sel.c*x,f:sel.f*x});
+  save();close();
+}
+function newProd(code){bc=code;view='new';msg='';draw()}
+function saveProd(){
+  var n=$('n').value.trim();if(!n){msg='Wpisz nazwę produktu.';bc=$('b').value;draw();return}
+  var id=($('b').value.trim())||('p'+Date.now());
+  var p={id:id,n:n,k:num('k'),p:num('p'),c:num('c'),f:num('f')};
+  db.products[id]=p;save();sel=p;view='grams';msg='';draw();
+}
+function startScan(){
+  if(typeof ZXing==='undefined'){msg='Skaner się nie załadował. Sprawdź internet i odśwież stronę.';draw();return}
+  view='scan';msg='';draw();
+}
+function runScan(){
+  try{
+    reader=new ZXing.BrowserMultiFormatReader();
+    reader.decodeFromVideoDevice(null,'vid',function(res){
+      if(res){var c=res.getText();stopScan();var p=db.products[c];if(p){sel=p;view='grams';draw()}else{lookup(c)}}
+    }).catch(function(){stopScan();view='pick';msg='Brak dostępu do aparatu. Zezwól na aparat w ustawieniach Safari dla tej strony.';draw()});
+  }catch(e){view='pick';msg='Nie udało się uruchomić skanera.';draw()}
+}
+function stopScan(){try{if(reader)reader.reset()}catch(e){}reader=null}
+draw();
+</script>
+</body>
+</html>
